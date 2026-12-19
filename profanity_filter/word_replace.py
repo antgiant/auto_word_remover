@@ -32,6 +32,9 @@ import flag_language  # noqa: E402
 
 VOICE_TO_TEXT = HERE.parent / "voice_to_text"
 GPU_LOCK_DIR = HERE.parent / "gpu_lock"
+# Declared VRAM for gpu_lock (an estimate: audio-separator UVR-MDX-NET onnx
+# model + CUDA context + activations). Keep in sync with clean.py's value.
+STEMMER_VRAM_MB = 2500
 
 REPLACEMENTS_PATH = flag_language.WORDLIST_DIR / "replacements.txt"
 
@@ -749,7 +752,7 @@ def _ensure_file_vocals_stem(ffmpeg: str, stem_tool: str, media: Path, audio_pos
     # on the same (spacious) drive as everything else this run writes,
     # same fix _invoke_separator applies in clean.py.
     env = dict(os.environ, TEMP=str(out_dir), TMP=str(out_dir))
-    with _gpu_lock_ctx("replace: vocals (voice-model training)"):
+    with _gpu_lock_ctx("replace: vocals (voice-model training)", vram_mb=STEMMER_VRAM_MB):
         subprocess.run(cmd, check=True, env=env)
     matches = sorted(out_dir.glob("*Vocals*.wav"))
     if not matches:
@@ -758,7 +761,9 @@ def _ensure_file_vocals_stem(ffmpeg: str, stem_tool: str, media: Path, audio_pos
     return matches[0]
 
 
-def _gpu_lock_ctx(reason: str):
+def _gpu_lock_ctx(reason: str, vram_mb: int | None = None):
+    """vram_mb = VRAM this step needs (gpu_lock lets steps that fit together
+    run at once); None = exclusive (whole GPU)."""
     import contextlib
     if str(GPU_LOCK_DIR) not in sys.path:
         sys.path.insert(0, str(GPU_LOCK_DIR))
@@ -766,7 +771,7 @@ def _gpu_lock_ctx(reason: str):
         import gpu_lock
     except ImportError:
         return contextlib.nullcontext()
-    return gpu_lock.hold("Profanity_Filter", reason)
+    return gpu_lock.hold("Profanity_Filter", reason, vram_mb=vram_mb)
 
 
 def _mute_clip(ffmpeg: str, ffprobe: str, stem_tool: str | None, clip_wav: Path, n_ch: int,

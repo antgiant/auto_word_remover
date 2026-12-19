@@ -43,6 +43,8 @@ import sys
 from pathlib import Path
 
 MODEL_ID = "nvidia/parakeet-tdt-0.6b-v3"
+# Declared VRAM for gpu_lock (estimate: 0.6B-param model + activations + CUDA context).
+PARAKEET_VRAM_MB = 3000
 
 
 def main() -> int:
@@ -63,7 +65,8 @@ def main() -> int:
             import gpu_lock
             names = ", ".join(p.name for p in args.inputs[:3]) + (
                 "..." if len(args.inputs) > 3 else "")
-            gpu_ctx = gpu_lock.hold("Parakeet", f"transcribing {names}")
+            gpu_ctx = gpu_lock.hold("Parakeet", f"transcribing {names}",
+                                    vram_mb=PARAKEET_VRAM_MB)
         except ImportError:
             pass  # gpu_lock is optional - only useful if you have other GPU tools to share with
 

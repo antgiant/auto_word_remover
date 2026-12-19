@@ -67,8 +67,11 @@ def main(argv: list[str] | None = None) -> int:
         sys.path.insert(0, str(HERE.parent / "gpu_lock"))
         try:
             import gpu_lock
+            sys.path.insert(0, str(HERE))
+            from vram_estimate import whisper_vram_mb
             gpu_ctx = gpu_lock.hold("Profanity_Filter",
-                                    f"scoring {len(clips)} replace candidate(s)")
+                                    f"scoring {len(clips)} replace candidate(s)",
+                                    vram_mb=whisper_vram_mb(args.model, compute_type))
         except ImportError:
             pass
 

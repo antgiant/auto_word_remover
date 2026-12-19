@@ -549,7 +549,15 @@ def main(argv: list[str] | None = None) -> int:
         try:
             import gpu_lock
             names = ", ".join(p.name for p in inputs[:3]) + ("..." if len(inputs) > 3 else "")
-            gpu_ctx = gpu_lock.hold("Voice_to_Text", f"transcribing {names}")
+            # Declare the VRAM this run needs so gpu_lock can let jobs that fit
+            # together share the GPU. "auto" compute type may resolve to fp16, so
+            # declare the fp16 figure (conservative).
+            if str(HERE) not in sys.path:
+                sys.path.insert(0, str(HERE))
+            from vram_estimate import whisper_vram_mb
+            ct = cfg.compute_type if cfg.compute_type != "auto" else "float16"
+            gpu_ctx = gpu_lock.hold("Voice_to_Text", f"transcribing {names}",
+                                    vram_mb=whisper_vram_mb(cfg.model, ct, cfg.align, cfg.diarize))
         except ImportError:
             pass  # gpu_lock is optional - only useful if you have other GPU tools to share with
 

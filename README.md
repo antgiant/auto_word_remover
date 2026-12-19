@@ -50,7 +50,7 @@ Three tools that work together, each usable on its own:
 |---|---|
 | [`profanity_filter/`](profanity_filter/) | The main event: detects profanity/irreverent language in a transcript and produces a cleaned copy of your media — muted, bleeped, or cut — with the original left untouched. |
 | [`voice_to_text/`](voice_to_text/) | The transcription engine: local WhisperX speech-to-text with word-level timing and speaker diarization. Useful on its own if you just want accurate local transcripts or subtitles. |
-| [`gpu_lock/`](gpu_lock/) | A tiny mutex that keeps `voice_to_text` (and anything else you run) from fighting other GPU-heavy tools for VRAM on the same machine. |
+| [`gpu_lock/`](gpu_lock/) | A tiny VRAM-aware gate: each GPU tool declares the VRAM it needs, tools whose VRAM fits together share the card, and the rest queue — so `voice_to_text` (and anything else you run) never fights other GPU-heavy tools for VRAM on the same machine. |
 
 ### Feature highlights
 

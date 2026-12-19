@@ -49,6 +49,11 @@ Outputs per input: `.txt .json .srt .vtt .tsv .words.json .speakers.txt`
   (and prints why it's waiting). CPU-only runs never touch the lock, and the
   import is wrapped in `try/except ImportError` so this all degrades to "no
   queuing" if `gpu_lock` isn't present. See `../gpu_lock/AGENTS.md`.
+  The hold declares its VRAM (`vram_mb=`) via `vram_estimate.whisper_vram_mb()`
+  (model + compute type + align + diarize; default large-v3-turbo with align and
+  diarize = 5000 MB), so gpu_lock lets it run beside jobs that fit (e.g. the
+  2500 MB stemmer). `transcribe_clip_batch.py` does the same (default `small` =
+  1500 MB). The numbers are estimates — adjust `vram_estimate.py` after measuring.
   `profanity_filter`'s `clean.py` and `_whisperx_check.py` inherit this for
   free since they invoke `transcribe.py` as a subprocess.
 - Model/cache paths are self-contained under this project's own folder by

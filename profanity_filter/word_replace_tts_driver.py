@@ -59,14 +59,21 @@ def _pick_piper_voice(target_f0_hz: float | None) -> Path:
     return voice if voice.is_file() else PIPER_VOICE_DEFAULT
 
 
-def _gpu_lock_ctx(reason: str):
+# Declared VRAM for gpu_lock (estimates; gpu_lock lets steps that fit
+# together run at once, and treats an undeclared one as the whole GPU).
+PIPER_VRAM_MB = 700          # small onnx voice + CUDA context
+RVC_CONVERT_VRAM_MB = 2500   # RVC inference (hubert + generator)
+RVC_TRAIN_VRAM_MB = 6000     # RVC training: heavy, leaves little room
+
+
+def _gpu_lock_ctx(reason: str, vram_mb: int | None = None):
     if str(GPU_LOCK_DIR) not in sys.path:
         sys.path.insert(0, str(GPU_LOCK_DIR))
     try:
         import gpu_lock
     except ImportError:
         return contextlib.nullcontext()
-    return gpu_lock.hold("Profanity_Filter", reason)
+    return gpu_lock.hold("Profanity_Filter", reason, vram_mb=vram_mb)
 
 
 def _wav_duration(path: Path) -> float:
@@ -143,7 +150,7 @@ def _train_rvc_model(speaker_wav: Path, model_dir: Path) -> None:
 
 def do_tts(text: str, target_duration_s: float, out_wav: Path,
           target_f0_hz: float | None = None) -> dict:
-    with _gpu_lock_ctx(f"TTS synth: {text[:40]!r}"):
+    with _gpu_lock_ctx(f"TTS synth: {text[:40]!r}", vram_mb=PIPER_VRAM_MB):
         _synthesize_piper(text, out_wav, target_f0_hz=target_f0_hz)
     actual = _wav_duration(out_wav)
     if target_duration_s > 0 and actual > 0:
@@ -164,7 +171,7 @@ def do_tts(text: str, target_duration_s: float, out_wav: Path,
             # word (atempo preserves true pitch, but very large compression
             # ratios still degrade voice quality in a way that reads as
             # "pitched up" to a listener). A single retry, not a search loop.
-            with _gpu_lock_ctx(f"TTS synth (retry): {text[:40]!r}"):
+            with _gpu_lock_ctx(f"TTS synth (retry): {text[:40]!r}", vram_mb=PIPER_VRAM_MB):
                 _synthesize_piper(text, out_wav, length_scale=1.0 / ratio, target_f0_hz=target_f0_hz)
             actual = _wav_duration(out_wav)
     return {"actual_duration_s": actual}
@@ -178,7 +185,7 @@ def do_tts_plus_vc(job: dict, out_wav: Path, tmp_dir: Path) -> dict:
     if not voice_model_path:
         out_wav.write_bytes(raw.read_bytes())
         return {"actual_duration_s": _wav_duration(out_wav)}
-    with _gpu_lock_ctx("RVC voice conversion"):
+    with _gpu_lock_ctx("RVC voice conversion", vram_mb=RVC_CONVERT_VRAM_MB):
         _convert_voice_rvc(raw, Path(voice_model_path), out_wav)
     return {"actual_duration_s": _wav_duration(out_wav)}
 
@@ -186,7 +193,7 @@ def do_tts_plus_vc(job: dict, out_wav: Path, tmp_dir: Path) -> dict:
 def do_train(job: dict) -> dict:
     speaker_wav = Path(job["speaker_training_wav"])
     model_dir = Path(job["model_dir"])
-    with _gpu_lock_ctx(f"RVC training: {model_dir.name}"):
+    with _gpu_lock_ctx(f"RVC training: {model_dir.name}", vram_mb=RVC_TRAIN_VRAM_MB):
         _train_rvc_model(speaker_wav, model_dir)
     return {}
 

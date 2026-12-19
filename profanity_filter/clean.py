@@ -2873,7 +2873,10 @@ def mute_track(ffmpeg: str, ffprobe: str, media: Path, audio_pos: int, spans, cf
 # via audio-separator (see STEM_VENV / locate_stem_tool). Used by
 # mute_track()'s mute_fill="stems" and by --method dialog.
 # ---------------------------------------------------------------------------
-STEM_RETRY_ATTEMPTS = 3    # a movie with many flagged spans makes hundreds of these
+# Declared VRAM for gpu_lock (estimate: audio-separator UVR-MDX-NET onnx model
+# + CUDA context + activations). Keep in sync with word_replace.py's value.
+STEMMER_VRAM_MB = 2500
+STEM_RETRY_ATTEMPTS = 3   # a movie with many flagged spans makes hundreds of these
 STEM_RETRY_DELAY_S = 5.0  # calls in a row; a rare transient one shouldn't sink the whole run
 
 
@@ -2928,7 +2931,8 @@ def _invoke_separator(stem_tool: str, wav_in: Path, out_dir: Path, cfg: Config,
     for attempt in range(1, STEM_RETRY_ATTEMPTS + 1):
         try:
             job = f"{_CURRENT_JOB} - " if _CURRENT_JOB else ""
-            gpu_ctx = (gpu_lock.hold("Profanity_Filter", f"stemming {job}{wav_in.name}")
+            gpu_ctx = (gpu_lock.hold("Profanity_Filter", f"stemming {job}{wav_in.name}",
+                                     vram_mb=STEMMER_VRAM_MB)
                       if gpu_lock else contextlib.nullcontext())
             with gpu_ctx:
                 run(cmd, env=env)
